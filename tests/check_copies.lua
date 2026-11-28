@@ -10,6 +10,8 @@ local COPIES = {
   { "lib/ReaCat.lua", "../ReaShapeM/ReaCat.lua" },
   { "lib/ReaCat.lua", "../ReaSnap/ReaCat.lua" },
   { "lib/ReaCatPicker.lua", "../ReaShapeM/ReaCatPicker.lua" },
+  { "lib/ReaCat.lua", "../ReaIR/ReaCat.lua" },
+  { "lib/ReaCatPicker.lua", "../ReaIR/ReaCatPicker.lua" },
 }
 local function read(p) local f = io.open(p, "rb") if not f then return nil end local s = f:read("a") f:close() return s end
 local bad = 0
