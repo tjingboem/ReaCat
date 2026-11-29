@@ -446,9 +446,9 @@ local function infoPanel(ctx, st, opts, shown, h)
       if i > 8 then R.ImGui_TextColored(ctx, C.dim, "...") break end
       local exists = pc.exists[i] ~= false
       if not exists then gone = gone + 1 end
-      local what = (rec.what == "item") and "item" or (rec.what == "ai") and "automation item" or ("in " .. ((rec.tool ~= "") and rec.tool or "a tool"))
+      local what = (rec.what == "item") and "item" or (rec.what == "ai") and "automation item" or (rec.what == "file") and rec.guid or ("in " .. ((rec.tool ~= "") and rec.tool or "a tool"))
       R.ImGui_TextColored(ctx, exists and C.dim or C.err, string.format("%s: %s, %s%s", rec.tool, what, rec.date, exists and "" or "  (gone)"))
-      if exists and rec.what ~= "param" then
+      if exists and rec.what ~= "param" and rec.what ~= "file" then
         R.ImGui_SameLine(ctx, 0, 8)
         if pill(ctx, "select##use" .. i) then
           local ok, why = Cat.selectPlace(rec)
