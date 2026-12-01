@@ -163,3 +163,6 @@ Resolution label is only the word "Resolution" (the slider shows the number of p
 
 ## Usage kind "file" for ReaIR (29 Nov 2026) — tested offline (`tests/test_reacat_filekind.lua`, 6 checks; the older tests still pass), NOT seen in REAPER, NOT committed
 ReaIR (the tool that turns a curve into an impulse response WAV) records `what = "file"`, `guid` = the NAME of the WAV in the project's folder. Unlike the other kinds such a record counts only while the file exists (`Cat.usedHashes`, `Cat.usedBy`, `Cat.placeExists` look in `GetProjectPath("")`): delete the WAV and the curve loses its red border (his wish). The information panel shows the file name and no select button for this kind. Copies of `ReaCat.lua` / `ReaCatPicker.lua` in ReaNvelopes, ReaAC, ReaMaskM, ReaShapeM, ReaSnap and ReaIR updated (check_copies: same), also the live ones.
+
+## Kind "file": the Impulses folder (1 Dec 2026)
+`projectFileExists` (lib/ReaCat.lua) now looks for a WAV of kind "file" in `<project folder>/Impulses/<name>` first, then in the project's folder itself (ReaIR writes into Impulses since 1 Dec 2026; older WAVs sit in the project's folder). Copies in the six tools updated (`tests/check_copies.lua`: all same). New checks in `tests/test_reacat_filekind.lua` (8 in all). Live copy synced for ReaCat and ReaIR only.

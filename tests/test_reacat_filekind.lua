@@ -36,6 +36,13 @@ check("a file that comes back counts again", Cat.usedHashes()[h] == 1)
 Cat.useAdd{ hash = h, what = "param", guid = "x", tool = "T", label = "" }
 os.remove(root .. "/proj/b.wav")
 check("other kinds are not affected (a parameter place always counts)", Cat.usedHashes()[h] == 1)
+-- the Impulses folder of the project (ReaIR since 1 Dec 2026): a file there counts too, and goes when deleted
+os.execute("mkdir -p '" .. root .. "/proj/Impulses'")
+local fi = io.open(root .. "/proj/Impulses/c.wav", "wb") fi:write("x") fi:close()
+Cat.useAdd{ hash = h, what = "file", guid = "c.wav", tool = "ReaIR", label = "IR c.wav" }
+check("a file in the Impulses folder counts", Cat.usedHashes()[h] == 2, Cat.usedHashes()[h])
+os.remove(root .. "/proj/Impulses/c.wav")
+check("deleted from the Impulses folder: it does not count any more", Cat.usedHashes()[h] == 1)
 os.execute("rm -rf '" .. root .. "'")
 print(string.format("\n%d checks, %d failed", total, fails))
 os.exit(fails == 0 and 0 or 1)
