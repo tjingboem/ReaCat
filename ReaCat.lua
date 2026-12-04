@@ -14,6 +14,7 @@ local here = ({ reaper.get_action_context() })[2]:match("^(.*)[/\\][^/\\]*$") or
 package.path = here .. "/lib/?.lua;" .. package.path
 local Cat = require("ReaCat")
 local Picker = require("ReaCatPicker")
+local Link = require("ReaCatLink")   -- for plug-ins (ReaSpace): the selected curve in a file, and files that appear from outside
 
 -- ReaSnap Integration Contract pieces 2 and 5. Without the file (or without ReaSnap) the window is simply "ReaCat".
 local ReaSnap = (function()
@@ -47,6 +48,8 @@ reaper.atexit(unstampWindow)
 
 local ctx = reaper.ImGui_CreateContext("ReaCat")
 local st = Picker.new()
+local watcher = Link.watcher(Cat.dir, Cat.EXT)   -- a curve that a plug-in wrote into the folder: the stamp moves, the pickers list again
+local publishedId = nil
 local lastStamp = reaper.time_precise()
 -- 26 Nov 2026: the shapes above the information panel got 70 px more height (the panel is 20 px lower, the window 50 px higher). A window that was opened before
 -- keeps the size it was saved with, so ONCE (ExtState ReaCat/layout, kept between sessions) the window is made 50 px higher than it was.
@@ -56,6 +59,7 @@ local layoutW, layoutH = 980, 760
 local function loop()
   local now = reaper.time_precise()
   if now - lastStamp > 0.5 then stampWindow() lastStamp = now end
+  watcher.tick(now)
   if reaper.GetExtState(SEC, "focus") == "1" then
     reaper.DeleteExtState(SEC, "focus", false)
     reaper.ImGui_SetNextWindowFocus(ctx)                  -- another start asked for this window to come to the front
@@ -73,6 +77,9 @@ local function loop()
   if visible then
     if layoutStage == 0 then layoutW, layoutH = reaper.ImGui_GetWindowSize(ctx) layoutStage = 1 end
     Picker.draw(ctx, st, { browser = true, kind = "curve" })   -- shapes only: no rules in ReaCat (26 Nov 2026)
+    if st.focus and st.focus ~= publishedId then               -- the curve looked at is the selected one: ReaSpace's "From ReaCat" takes it (4 Dec 2026)
+      if Link.writeSelected(Cat.dir(), st.focus) then publishedId = st.focus end
+    end
     reaper.ImGui_End(ctx)
   end
   if open then
