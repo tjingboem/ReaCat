@@ -22,6 +22,7 @@ the buttons "Take Curve from ReaNvelopes". MinervaCL's `.mcp` presets are NOT re
 
 - One file per curve: `<YYYYMMDD>_<HHMMSS>_<nnn>.reacat` (the name without the extension is the entry's **id**; `nnn` counts within a second).
 - `_trash/` holds deleted entries (ReaCat's "Undo delete"). Receivers never read it.
+- Two small files that are NOT entries (their names start with `_`, and `list` does not read them): `_selected.txt` (the id of the curve looked at in the ReaCat window, one line; written by the window, for plug-ins, section 12) and `_ping.txt` (a few lines that change with every send from a plug-in; read by the window, section 12).
 - Shared by all projects. Not part of any project. Nothing in a project depends on a catalogue file (an item keeps its own values).
 
 ## 3. The file format "ReaCat 1"
@@ -276,3 +277,13 @@ and another machine); it is not a bug. Tests: `tests/test_reacat_provenance.lua`
 
 ### 11.9 Step 6 done (23 Nov 2026): the old one-slot place is gone
 `CurveShare.lua` (ReaNvelopes) is now `CurveFit.lua`, only the fitting of a curve; ExtState `tjingboem_curve/current`, `CurveShare.send`, the temporary extra write and the fallback buttons "Take Curve from ReaNvelopes" in ReaMaskM and ReaShapeM are removed. The migration of section 9 is complete. (`core/reaac_series.lua` in ReaAC stays as the thin layer over the catalogue that MinervaCL uses; it no longer has a shelf of its own.)
+
+## 12. Plug-ins read and write the folder (ReaSpace, 4 Dec 2026) — built, tried by tjingboem: works well
+
+A CLAP plug-in cannot call REAPER or ReaCat, but the catalogue is a folder of plain files, so a plug-in reads and writes it itself. ReaSpace (`~/Claude/ReaSpace/src/reacat_io.h`, pure C++, tested offline) is the first. Its curves (up to 128 points, a smooth monotone line) have the same domain as a ReaCat curve (0..1 across, 0..1 up).
+- **Taking.** "Latest" = the newest curve entry (the sort of section 4: `sent`, then `seq`, then the id), whatever its source. "From ReaCat" = the id in `_selected.txt`. The entry's segments are drawn out (a step becomes an edge 0.15 % of the width wide, shapes 2 to 5 are sampled as `segValue` of the picker draws them) and the polyline is thinned to the points that matter (Ramer-Douglas-Peucker on the height, the corners stay).
+- **Sending.** A new entry with `source=ReaSpace`, `name` = the plot (Level, Colour, Send level, Pre-delay), tags `ReaSpace,<name>,straight,distance`, a note, `npoints`, the hash (`fnv1a("curve\n" + body)` with the body exactly as `pointsBody` writes it: `%.6f,%.6f` lines joined by `\n`), `seq`, no `project` (a plug-in does not know it), the smooth line sampled at 201 points plus every control point. The same curve again (same hash, source, name) only gets a new `sent` and `seq`, as `send` does. A file written this way is read by `lib/ReaCat.lua` and recognised by `send` (checked).
+- **The window helps** (`lib/ReaCatLink.lua`, used by `ReaCat.lua` only; not a shared copy): it writes `_selected.txt` when the curve looked at (`st.focus`) changes, and once a second, from its own frame loop, it compares a signature of the folder (the names of the `.reacat` files and the content of `_ping.txt`) with the last one; a change moves the `ReaCat/stamp` counter of section 4, so that the open window and the pickers list again. A plug-in writes `_ping.txt` at every send (also when the same curve only moves up, which changes no file name).
+- **Where the folder is.** The plug-in does not know REAPER's resource path: it uses the standard folder of the system (`~/.config/REAPER/Data/ReaCat`, `~/Library/Application Support/REAPER/Data/ReaCat`, `%APPDATA%\REAPER\Data\ReaCat`), or the first line of `<settings>/reaspace/reacat_dir`, or the environment variable `REASPACE_REACAT_DIR`.
+- **No usage record.** A plug-in cannot write the project's usage record (section 11.2), so a curve taken by ReaSpace gets no red border. Decided (his word, 4 Dec 2026): let go of it, not worth the trouble; the curves live in the plug-in's own state, saved with the project.
+- **Open, a design for his word:** a folder `ReaCat` in the project's folder with copies of the curves the project uses (see ReaCat/CLAUDE.md, 4 Dec 2026).
