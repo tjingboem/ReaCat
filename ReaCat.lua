@@ -56,9 +56,35 @@ local lastStamp = reaper.time_precise()
 local layoutStage = (reaper.GetExtState(SEC, "layout") == "70px") and 2 or 0      -- 0: read the size, 1: make it higher, 2: done
 local layoutW, layoutH = 980, 760
 
+-- The project's ReaCat folder (lib: keepInProject / bringFromProject). When the window starts and when another project (or the same one under a
+-- new name) becomes the current one: shapes in the folder that the catalogue lacks come in, then the folder is brought up to date. When the
+-- project is saved (changed -> saved): the folder is brought up to date. Twice a second.
+local projWatch = { t = 0, key = nil, dirty = nil }
+local function watchProject(now)
+  if now - projWatch.t < 0.5 then return end
+  projWatch.t = now
+  local r = { pcall(reaper.EnumProjects, -1) }
+  if not r[1] or not r[2] then return end
+  local key = tostring(r[2]) .. "|" .. tostring(r[3] or "")
+  local d = reaper.IsProjectDirty(r[2])
+  if key ~= projWatch.key then
+    projWatch.key = key
+    local ok, n = pcall(Cat.bringFromProject)
+    if ok and n > 0 then
+      st.msg, st.msgAt = n .. (n == 1 and " shape" or " shapes") .. " came in from the project's ReaCat folder", now
+      st.dirty = true                                     -- the list is read again
+    end
+    pcall(Cat.keepInProject)
+  elseif projWatch.dirty == 1 and d == 0 then
+    pcall(Cat.keepInProject)
+  end
+  projWatch.dirty = d
+end
+
 local function loop()
   local now = reaper.time_precise()
   if now - lastStamp > 0.5 then stampWindow() lastStamp = now end
+  watchProject(now)
   watcher.tick(now)
   if reaper.GetExtState(SEC, "focus") == "1" then
     reaper.DeleteExtState(SEC, "focus", false)
