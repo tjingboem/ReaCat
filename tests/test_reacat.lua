@@ -200,7 +200,7 @@ check("empty search matches all", q("", lorenz) == true and q("   ", sieve) == t
 check("word matches tag", q("lorenz", lorenz) == true and q("lorenz", rossler) == false)
 check("word is a part of a word, case ignored", q("LOREN", lorenz) == true)
 check("word matches source", q("attractor", rossler) == true)
-check("word matches note", q("idea", lorenz) == true)
+check("a plain word never matches the note (31 Dec 2026)", q("idea", lorenz) == false and q("note:idea", lorenz) == true)
 check("space is AND", q("smooth lorenz", lorenz) == true and q("smooth lorenz", rossler) == false)
 check("AND", q("smooth AND lorenz", lorenz) == true and q("smooth AND lorenz", rossler) == false)
 check("OR", q("lorenz OR rossler", rossler) == true and q("lorenz OR rossler", sieve) == false)
@@ -210,13 +210,13 @@ check("smooth NOT lorenz (NOT after a space)", q("smooth NOT lorenz", rossler) =
 check("brackets", q("(lorenz OR rossler) AND smooth", rossler) == true and q("(lorenz OR rossler) AND smooth", sieve) == false)
 check("precedence: AND before OR", q("step OR lorenz smooth", lorenz) == true and q("step OR lorenz smooth", rossler) == false and q("step OR lorenz smooth", sieve) == true)
 check("NOT binds first", q("NOT lorenz AND smooth", rossler) == true and q("NOT lorenz AND smooth", lorenz) == false)
-check("phrase", q('"first idea"', lorenz) == true and q('"idea first"', lorenz) == false)
+check("phrase", q('"Strange Attr"', lorenz) == true and q('"Attractor Strange"', lorenz) == false)
 check("tag: is the whole tag", q("tag:smooth", lorenz) == true and q("tag:smoo", lorenz) == false)
 check("tag: with a phrase", q('tag:"my tag"', H("n", "s", "my tag")) == true and q('tag:"my tag"', lorenz) == false)
 check("source: is a part of the source", q("source:attractor", lorenz) == true and q("source:attractor", sieve) == false)
 check("name:", q("name:gate", sieve) == true and q("name:gate", lorenz) == false)
 check("note:", q("note:bridge", sieve) == true and q("note:bridge", rossler) == false)
-check("a word search does not need to be in the tag field", q("bridge", sieve) == true)
+check("a word search does not need to be in the tag field", q("xenakis", sieve) == true and q("bridge", sieve) == false)
 check("and / or / not in lower case are words", q("and", H("band", "s", "")) == true and q("or", H("band", "s", "")) == false)
 
 local function bad(text) local m, err = Cat.query(text) return m == nil and type(err) == "string" end
@@ -313,6 +313,39 @@ do
   Cat.setResolution(0)
   check("take with no limit gives everything", #Cat.take(id).points == #pts)
   check("take of nothing", Cat.take("nope") == nil)
+end
+
+-- ------------------------------------------------ own tags (31 Dec 2026)
+do
+  local pts = { { 0, 0, 0 }, { 0.5, 0.7, 0 }, { 1, 0.2, 0 } }
+  local id = Cat.send{ source = "Own Test", name = "o1", points = pts, own = { "filter" }, note = "perhaps something for a filter" }
+  local e = Cat.get(id)
+  check("own: send{own=} makes it a tag and an own tag", Cat.isOwn(e, "filter") and Cat.isOwn(e, "FILTER"))
+  check("own: the automatic tags are not own", not Cat.isOwn(e, "Own Test") and not Cat.isOwn(e, "straight"))
+  check("own: the note is kept", e.note == "perhaps something for a filter")
+  local f = io.open(cat .. "/" .. id .. ".reacat") local txt = f:read("a") f:close()
+  check("own: the file has an own= line", txt:find("\nown=filter\n") ~= nil)
+  Cat.update(id, { addown = { "pitch bend" } })
+  check("own: update{addown=}", Cat.isOwn(Cat.get(id), "pitch bend"))
+  Cat.update(id, { removetags = { "filter" } })
+  e = Cat.get(id)
+  check("own: removing the tag removes it from own too", not Cat.isOwn(e, "filter") and not txt:find("own=filter,") and Cat.isOwn(e, "pitch bend"))
+  local id2 = Cat.send{ source = "Own Test", name = "o1", points = pts, own = "cutoff", note = "second thought" }
+  e = Cat.get(id2)
+  check("own: the same shape filed again with a tag: same entry, tag and note added", id2 == id and Cat.isOwn(e, "cutoff") and Cat.isOwn(e, "pitch bend") and e.note == "perhaps something for a filter; second thought")
+  local own = {}
+  for _, t in ipairs(Cat.ownTags()) do own[t.tag:lower()] = true end
+  check("own: ownTags lists them, not the automatic ones", own["cutoff"] and own["pitch bend"] and not own["straight"] and not own["own test"])
+  local tg = {}
+  for _, t in ipairs(Cat.tags()) do tg[t.tag:lower()] = t end
+  check("own: tags() marks own tags", tg["cutoff"].own == true and tg["straight"].own == nil)
+  -- an older copy of the lib (no own= key) writes the file again: the own= line survives as an unknown key, and a tag it removed stops being own
+  local f2 = io.open(cat .. "/" .. id .. ".reacat") local t2 = f2:read("a") f2:close()
+  t2 = t2:gsub("tags=([^\n]*)", function(tl) return "tags=" .. tl:gsub(",?cutoff", "") end)
+  local f3 = io.open(cat .. "/" .. id .. ".reacat", "w") f3:write(t2) f3:close()
+  e = Cat.get(id)
+  check("own: an own tag that is no longer a tag is not own", not Cat.isOwn(e, "cutoff") and Cat.isOwn(e, "pitch bend"))
+  check("own: tag: finds an own tag, a plain word in the note does not", q("tag:\"pitch bend\"", e) == true and q("perhaps", e) == false)
 end
 
 -- ------------------------------------------------ clean up the scratch folder and report

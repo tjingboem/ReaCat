@@ -9,6 +9,7 @@
   - Where the catalogue is kept
 - The window
   - The parts of the window
+  - The colours at a glance
   - Searching
   - Tags
   - What the clicks do
@@ -75,37 +76,60 @@ The catalogue is a folder, **Data/ReaCat** inside REAPER's resource folder (Opti
 
 ## The window
 
-![The ReaCat window: the search box, the date and sort lists, the tags in two lines, the pictures, and a selected curve with its information and Send buttons.](images/window.png)
+![The ReaCat window: the search box, the Where and When buttons, the tags in two lines (amber project tags, then your own tags in green), the pictures, and a selected curve with its own tag, its note and the Send buttons.](images/window.png)
 
 ### The parts of the window
 
 | Part | What it does |
 |---|---|
 | Search box | Type words to find curves. It understands AND, OR, NOT, brackets, quotes and field searches (section "Searching"). A search that cannot be read is shown in red under the box and does not filter the list. |
-| Date and sort | The list can show all dates, today, the last 7 or 30 days, or a range you type as YYYY-MM-DD. It can be sorted newest first, oldest first, or by tool. The date is the day the curve was last sent. |
+| Where and when | Two groups of buttons under the search box choose which curves the list shows. **All projects**, **Made here** (curves sent or filed while this project was open) or **Used here** (the curves with a red border, section "Used in this project"). **Always**, **This month** (the last 30 days), **This week** (the last 7 days) or **Today**. The date is the day the curve was last sent. |
+| Sort | Newest first, oldest first, or by tool. |
 | Tags | Every tag in the catalogue, with how many curves have it, in two lines that scroll sideways: turn the mouse wheel over them, and press Home to go back to the start. The tags with the name of a project come first and are amber, then the others, the most used first. A click adds the tag to the search, another click takes it out. |
 | Pictures | Each curve drawn small, without a name under it: hover a picture, or select it, and the information panel says what it is. A star in the corner marks a curve that you keep. |
 | Information | Hover a picture, or select it, to see the large picture, the dates, the number of points, the range of the curve, its tags and note, and where it is used. |
 | Bottom line | The cleanup limit, Undo delete, messages, and the setting for item names (section "On the item"). |
 
+### The colours at a glance
+
+| Where | Colour | What it means |
+|---|---|---|
+| Border of a picture | white | the pointer is on it (this wins over the other colours while the pointer is there) |
+| Border of a picture | orange | one of several curves selected with Ctrl+click |
+| Border of a picture | green | the curve you are looking at: its information is in the panel below |
+| Border of a picture | red | used in the open project (section "Used in this project") |
+| Border of a picture | grey | none of the above |
+| Corner of a picture | yellow star | kept: a cleanup never proposes it |
+| Tag | amber | the name of a project (brighter when it is in the search) |
+| Tag | green | one of your own tags (brighter when it is in the search) |
+| Tag | blue | a tag a tool gave; lighter blue when it is in the search |
+| Where and When buttons | lighter blue | the choice that is on |
+| Under the large picture | green buttons | Send To Script, Send To Automation Item, Send To MIDI CC |
+| Text | red | under the search box: a search that cannot be read. Next to the count: how many curves the project uses. In the information: used in this project, and a place that is gone. At the bottom: more entries than max entries |
+| Text | green | at the bottom: what the last action did |
+| Text | grey | facts and hints: dates, the number of points, the range |
+| The cat in ReaSnap | green, for a second | a curve was filed |
+| The cat in ReaSnap | red, for a second | nothing was filed; the bottom line of the Browser says why |
+| File in ReaCat window (Shift-click on the cat) | green tag | chosen: the curve gets it |
+
 ### Searching
 
-The search looks at the name, the tool, the tags, the note and the project of every curve. A word matches part of a word, and capitals do not matter.
+The search looks at the name, the tool, the tags and the project of every curve. A word matches part of a word, and capitals do not matter. The note is left out: a note is for reading when you have found a curve, a tag is the word to find it by. To search the notes all the same, write note: before the word.
 
 | You write | It finds |
 |---|---|
-| lorenz | curves with lorenz in the name, tool, tags, note or project |
+| lorenz | curves with lorenz in the name, tool, tags or project |
 | lorenz smooth | both words (a space means AND) |
 | lorenz OR rossler | either one. AND, OR and NOT are written in capitals. |
 | NOT step  or  -step | curves without step |
 | (lorenz OR rossler) AND smooth | brackets group; without brackets NOT comes first, then AND, then OR |
-| "first idea" | the words together, in that order |
+| "random walk" | the words together, in that order |
 | tag:smooth | only the tags, and the whole tag: tag:smooth does not find a tag smoothed. Use quotes for a tag of several words: tag:"my tag" |
-| source:Sieve   name:x   note:bridge | only that field (the tool, the name, the note) |
+| source:Sieve   name:x   note:bridge | only that field (the tool, the name, the note). note: is the only way to search the notes. |
 | project:song | only the project name |
 | used: | curves that are used in the open project (chapter "Used in this project"). NOT used: finds the others. |
 
-The date choice next to the search box is joined to the search with AND. **Clear** takes the search and the date away.
+The Where and When buttons are joined to the search with AND: **Used here** with tag:filter shows the curves you marked for a filter that this project uses. **Clear** takes the search away and sets the buttons back to All projects and Always.
 
 ### Tags
 
@@ -113,7 +137,9 @@ Every curve gets tags when it is sent: the tool, the name of the curve, and one 
 
 The **project** is a tag too, shown in amber: the name of the REAPER project when the curve was sent, without .RPP, or **Unsaved Project** when the project had no file yet. It stays as it was written. It cannot be removed, and it is found by tag:"name", by project: and by a plain word.
 
-Your own tags: select a curve and type in the field **add a tag** (Enter). While you type, tags that already exist and begin the same way are offered as small buttons. A click on a tag in the list of a selected curve (it carries a small x) removes it. Tags can be added or removed at any time, also long after the curve was sent. With several curves selected (section "What the clicks do") one tag goes to all of them, and the field says so.
+**Your own tags.** A tag that you give a curve yourself is your own tag. It is kept apart from the tags the tools give: in the list of tags your own tags come right after the amber project tags, in green, and on a selected curve they stand first, in green too. Keep them few and meaningful, words that say what you want a curve for, such as filter or pitch bend: then a click on one of them shows exactly the curves you put aside for it.
+
+To add one, select a curve and type in the field **add a tag** (Enter). While you type, tags that already exist and begin the same way are offered as small buttons, your own tags green. A tag added here is always your own tag. You can also give a tag while filing with the cat (section "From your project: the cat button in ReaSnap"). A click on a tag in the list of a selected curve (it carries a small x) removes it. Tags can be added or removed at any time, also long after the curve was sent. With several curves selected (section "What the clicks do") one tag goes to all of them, and the field says so.
 
 ### What the clicks do
 
@@ -135,7 +161,7 @@ The same as a double-click is the green button **Send To Script** under the larg
 
 ### Notes, keeping and cleaning up
 
-A selected curve has a **note** field (one line, kept when you leave the field) and a box **keep**: a curve that is kept is never proposed by the cleanup.
+A selected curve has a **note** field (one line, kept when you leave the field; the search only looks in it with note:) and a box **keep**: a curve that is kept is never proposed by the cleanup.
 
 The catalogue can grow. The box at the bottom, **max entries**, holds your limit: when the catalogue grows beyond it a cleanup is suggested. It is 2000 to begin with, any number you type, and 0 means never. When the catalogue holds more, the bottom line shows the number in red with the button **Clean up...**. That window lists the oldest curves first: first those that are not used in the open project, and only after them the used ones. Curves that you keep are never in the list. Untick what you want to keep, and press **Move to the trash**. Nothing is deleted without that press, and Undo delete brings it back.
 
@@ -174,6 +200,8 @@ The other ways of sending (sections "From ReaNvelopes" to "From ReaMaskM and Rea
 - **Lanes that work:** CC 0 to 127, pitch bend and channel pressure. Other lanes (CC of 14 bits, velocity, program change, text) answer that they are not supported.
 - **Shapes:** step, line, slow, fast start and fast end are kept as they are. A Bezier segment is filed as a straight line.
 - **Several MIDI channels:** the channel with most events inside the selection is used, and its number is added to the name.
+
+**With a tag and a note: Shift-click.** Hold Shift and click the cat. A small window opens before anything is filed. **Tag**: your own tags as buttons; click the ones that fit (a green one is chosen), or type a new word and press Enter. **Note**: one line of at most 100 letters, for what you have in mind, for example try this later for a filter. **File in ReaCat** (or Enter in the note) files the shape with the tag and the note; **Cancel** or Escape files nothing. With several automation items selected they all get the same tag and note. A shape that is already in the catalogue is not filed twice: it gets the tag, and the new note is added after the old one.
 
 **What the button tells you.** After a click the cat turns **green** for about a second when a curve was filed, and **red** when nothing was filed. The line at the bottom of the Browser window says what happened, for example 1 shape filed in ReaCat, or make a time selection first. If neither an automation item is selected nor a MIDI editor is open, it says so.
 

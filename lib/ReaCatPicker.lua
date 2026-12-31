@@ -22,6 +22,7 @@ local P = {}
 local C = {
   bg = 0x14181CFF, line = 0x7FB6FFFF, border = 0x3C4650FF, hover = 0xFFFFFFFF, sel = 0xF0A030FF, focus = 0x58D68DFF,
   dim = 0x9AA4AEFF, err = 0xFF7070FF, ok = 0x70D090FF, ruletext = 0xC8B8F0FF, fav = 0xFFD040FF, used = 0xE04848FF, amber = 0xA86A00FF, amberOn = 0xD98C00FF,
+  own = 0x1F7A6EFF, ownOn = 0x2BA593FF, ownText = 0x5FD3BFFF, scopeOn = 0x2E6BA8FF,
 }
 
 -- a tag is a small button with round ends (a pill)
@@ -32,7 +33,10 @@ local function pill(ctx, label)
   return clicked
 end
 
-local DATE_ITEMS = "All dates\0Today\0Last 7 days\0Last 30 days\0Range\0"
+-- The scope buttons (31 Dec 2026, his design): where the curves come from, and how recent they are (ROLLING periods: today, the last 7 days, the last 30 days)
+local WHERE = { "All projects", "Made here", "Used here" }
+local WHEN = { "Always", "This month", "This week", "Today" }     -- st.dateMode 0, 3, 2, 1
+local WHEN_MODE = { 0, 3, 2, 1 }
 local SORT_ITEMS = "Newest first\0Oldest first\0By source\0"
 local HINT = "search: lorenz AND smooth NOT step   (tag:  source:  name:  note:  \"phrase\"  brackets)"
 
@@ -40,7 +44,7 @@ local HINT = "search: lorenz AND smooth NOT step   (tag:  source:  name:  note: 
 
 function P.new()
   return {
-    query = "", qerr = nil, dateMode = 0, from = "", to = "", sort = 0,
+    query = "", qerr = nil, dateMode = 0, where = 0, sort = 0,
     list = {}, total = 0, tags = {}, cache = {},
     sel = {}, focus = nil, hover = nil, useRange = false,
     tagInput = "", noteBuf = nil, noteFor = nil,
@@ -50,8 +54,6 @@ function P.new()
 end
 
 local function say(st, text) st.msg, st.msgAt = text, R.time_precise() end
-
-local function validDate(s) return s and s:match("^%d%d%d%d%-%d%d%-%d%d$") ~= nil end
 
 local function dayAgo(n) return os.date("%Y-%m-%d", os.time() - n * 86400) end
 
@@ -65,13 +67,17 @@ local function refresh(st, opts)
 
   local match, err = Cat.query(st.query)
   st.qerr = err
-  local from, to
-  if st.dateMode == 1 then from, to = dayAgo(0), nil
+  local from
+  if st.dateMode == 1 then from = dayAgo(0)
   elseif st.dateMode == 2 then from = dayAgo(7)
   elseif st.dateMode == 3 then from = dayAgo(30)
-  elseif st.dateMode == 4 then
-    if validDate(st.from) then from = st.from end
-    if validDate(st.to) then to = st.to end
+  end
+  -- Made here: the entry carries the id of this project (or, an older entry without one, its name); Used here: the red border
+  local hereId = Cat.currentProjectId and Cat.currentProjectId() or nil
+  local hereName = Cat.projectName and Cat.projectName() or nil
+  local function madeHere(e)
+    if e.projectid and e.projectid ~= "" then return hereId ~= nil and e.projectid == hereId end
+    return hereName ~= nil and e.project == hereName
   end
 
   local all = Cat.list()
@@ -79,7 +85,7 @@ local function refresh(st, opts)
   st.used = Cat.usedHashes()                       -- which entries are used in this project (the red borders)
   st.nUsed = 0
   for _, e in ipairs(all) do if st.used[e.hash] then st.nUsed = st.nUsed + 1 end end
-  local out, counts, spelling, projects = {}, {}, {}, {}
+  local out, counts, spelling, projects, owns = {}, {}, {}, {}, {}
   for _, e in ipairs(all) do
     local day = e.sent:sub(1, 10)
     local keep = true
@@ -87,7 +93,8 @@ local function refresh(st, opts)
     if keep and opts.rulekind and e.rulekind ~= opts.rulekind then keep = false end
     if keep and opts.accept and not opts.accept(e) then keep = false end
     if keep and from and day < from then keep = false end
-    if keep and to and day > to then keep = false end
+    if keep and st.where == 1 and not madeHere(e) then keep = false end
+    if keep and st.where == 2 and not st.used[e.hash] then keep = false end
     if keep and match and not match(e) then keep = false end
     if keep then out[#out + 1] = e end
     if e.project and e.project ~= "" then            -- the project name is a fixed tag, shown in amber
@@ -101,6 +108,7 @@ local function refresh(st, opts)
       counts[k] = (counts[k] or 0) + 1
       spelling[k] = spelling[k] or t
     end
+    for _, t in ipairs(e.own or {}) do owns[t:lower()] = true end
   end
   if st.sort == 1 then
     local rev = {}
@@ -116,10 +124,11 @@ local function refresh(st, opts)
   end
   st.list = out
   local tags = {}
-  for k, c in pairs(counts) do tags[#tags + 1] = { tag = spelling[k], count = c, project = projects[k] or nil } end
-  -- the amber project tags first, then everything else; each group by the number of curves, ties alphabetically (capitals ignored)
+  for k, c in pairs(counts) do tags[#tags + 1] = { tag = spelling[k], count = c, project = projects[k] or nil, own = (owns[k] and not projects[k]) or nil } end
+  -- the amber project tags first, then his own tags (31 Dec 2026), then the automatic ones; each group by the number of curves, ties alphabetically
+  local function rank(t) return t.project and 0 or (t.own and 1 or 2) end
   table.sort(tags, function(a, b)
-    if (a.project and 1 or 0) ~= (b.project and 1 or 0) then return a.project and true or false end
+    if rank(a) ~= rank(b) then return rank(a) < rank(b) end
     if a.count ~= b.count then return a.count > b.count end
     return a.tag:lower() < b.tag:lower()
   end)
@@ -217,7 +226,7 @@ local function chipsRow(ctx, st)
     R.ImGui_SetCursorPos(ctx, rowEnd[r], (r - 1) * line)
     local needle = 'tag:"' .. t.tag .. '"'
     local on = st.query:find(needle, 1, true) ~= nil
-    local tint = t.project and (on and C.amberOn or C.amber) or (on and 0x2E6BA8FF) or nil
+    local tint = t.project and (on and C.amberOn or C.amber) or t.own and (on and C.ownOn or C.own) or (on and 0x2E6BA8FF) or nil
     if tint then R.ImGui_PushStyleColor(ctx, R.ImGui_Col_Button(), tint) end
     if pill(ctx, label .. "##chip" .. i) then
       if on then
@@ -248,6 +257,16 @@ end
 local function tagTargets(st)         -- the entries a tag edit goes to: all selected ones when the focus is one of them
   if st.focus and st.sel[st.focus] and next(st.sel, next(st.sel)) ~= nil then return selectedIds(st) end
   return { st.focus }
+end
+
+-- the tags of an entry with his own tags first
+local function ownFirst(e)
+  local mine, rest = {}, {}
+  for _, t in ipairs(e.tags or {}) do
+    if Cat.isOwn and Cat.isOwn(e, t) then mine[#mine + 1] = t else rest[#rest + 1] = t end
+  end
+  for _, t in ipairs(rest) do mine[#mine + 1] = t end
+  return mine
 end
 
 local function infoPanel(ctx, st, opts, shown, h)
@@ -373,17 +392,20 @@ local function infoPanel(ctx, st, opts, shown, h)
     local avail = R.ImGui_GetContentRegionAvail(ctx)
     local hasProj = projectChip()
     local used = hasProj and (R.ImGui_CalcTextSize(ctx, shown.project) + 18) or 0
-    for _, t in ipairs(shown.tags) do
+    for _, t in ipairs(ownFirst(shown)) do
       local label = t .. "  x"
       local cw = R.ImGui_CalcTextSize(ctx, label) + 14
       if used > 0 then
         if used + cw + 4 > avail then used = 0 else R.ImGui_SameLine(ctx, 0, 4) end
       end
       used = used + cw + 4
+      local mine = Cat.isOwn and Cat.isOwn(shown, t)
+      if mine then R.ImGui_PushStyleColor(ctx, R.ImGui_Col_Button(), C.own) end
       if pill(ctx, label .. "##rm" .. i) then
         for _, id in ipairs(tagTargets(st)) do Cat.update(id, { removetags = { t } }) end
         st.dirty = true
       end
+      if mine then R.ImGui_PopStyleColor(ctx) end
       i = i + 1
     end
     if i == 0 and not hasProj then R.ImGui_TextColored(ctx, C.dim, "no tags") end
@@ -393,7 +415,7 @@ local function infoPanel(ctx, st, opts, shown, h)
       R.ImGui_InputTextFlags_EnterReturnsTrue())
     st.tagInput = v
     if ch and v:match("%S") then
-      for _, id in ipairs(targets) do Cat.update(id, { addtags = { v } }) end
+      for _, id in ipairs(targets) do Cat.update(id, { addown = { v } }) end      -- a tag he types is his own (31 Dec 2026)
       st.tagInput, st.dirty = "", true
     end
     -- suggestions: tags of the catalogue that start with what is typed
@@ -404,8 +426,11 @@ local function infoPanel(ctx, st, opts, shown, h)
         local tl = t.tag:lower()
         if not have[tl] and tl:sub(1, #low) == low and n < 6 then
           R.ImGui_SameLine(ctx, 0, 4)
-          if pill(ctx, t.tag .. "##sug" .. k) then
-            for _, id in ipairs(targets) do Cat.update(id, { addtags = { t.tag } }) end
+          if t.own then R.ImGui_PushStyleColor(ctx, R.ImGui_Col_Button(), C.own) end
+          local picked = pill(ctx, t.tag .. "##sug" .. k)
+          if t.own then R.ImGui_PopStyleColor(ctx) end
+          if picked then
+            for _, id in ipairs(targets) do Cat.update(id, { addown = { t.tag } }) end
             st.tagInput, st.dirty = "", true
           end
           n = n + 1
@@ -413,18 +438,29 @@ local function infoPanel(ctx, st, opts, shown, h)
       end
     end
     -- the note, kept when the field is left
-    if st.noteFor ~= shown.id then st.noteFor, st.noteBuf = shown.id, shown.note or "" end
+    if st.noteFor ~= shown.id or (st.noteSeen ~= (shown.note or "") and not st.noteActive) then        -- another entry, or its note changed from outside
+      st.noteFor, st.noteBuf, st.noteSeen = shown.id, shown.note or "", shown.note or ""
+    end
     R.ImGui_SetNextItemWidth(ctx, 360)
     local nch, nv = R.ImGui_InputTextWithHint(ctx, "##note", "note", st.noteBuf)
     if nch then st.noteBuf = nv end
-    if R.ImGui_IsItemDeactivatedAfterEdit(ctx) then Cat.update(shown.id, { note = st.noteBuf }) st.dirty = true end
+    st.noteActive = R.ImGui_IsItemActive(ctx)
+    if R.ImGui_IsItemDeactivatedAfterEdit(ctx) then Cat.update(shown.id, { note = st.noteBuf }) st.noteSeen = st.noteBuf st.dirty = true end
     local fch, fv = R.ImGui_Checkbox(ctx, "keep (a cleanup never proposes it)##fav", shown.fav)
     if fch then Cat.update(shown.id, { fav = fv }) st.dirty = true end
   else
     if projectChip() and #shown.tags > 0 then R.ImGui_SameLine(ctx, 0, 6) end
-    if #shown.tags > 0 then
+    local mine, rest = {}, {}
+    for _, t in ipairs(shown.tags) do
+      if Cat.isOwn and Cat.isOwn(shown, t) then mine[#mine + 1] = t else rest[#rest + 1] = t end
+    end
+    if #mine > 0 then                                 -- his own tags first, in their colour
+      R.ImGui_TextColored(ctx, C.ownText, table.concat(mine, ", "))
+      if #rest > 0 then R.ImGui_SameLine(ctx, 0, 10) end
+    end
+    if #rest > 0 then
       R.ImGui_PushTextWrapPos(ctx, 0)
-      R.ImGui_TextWrapped(ctx, table.concat(shown.tags, ", "))
+      R.ImGui_TextWrapped(ctx, table.concat(rest, ", "))
       R.ImGui_PopTextWrapPos(ctx)
     end
   end
@@ -629,33 +665,37 @@ function P.draw(ctx, st, opts)
   if ch then st.query, st.dirty = v, true end
   if st.qerr then R.ImGui_TextColored(ctx, C.err, "search: " .. st.qerr .. " (the list is not filtered)") end
 
-  -- date and sort
-  R.ImGui_SetNextItemWidth(ctx, 120)
-  local dch, dv = R.ImGui_Combo(ctx, "##date", st.dateMode, DATE_ITEMS)
-  if dch then st.dateMode, st.dirty = dv, true end
-  if st.dateMode == 4 then
-    R.ImGui_SameLine(ctx, 0, 6)
-    R.ImGui_SetNextItemWidth(ctx, 100)
-    local fch, fv = R.ImGui_InputTextWithHint(ctx, "##from", "YYYY-MM-DD", st.from)
-    if fch then st.from, st.dirty = fv, true end
-    R.ImGui_SameLine(ctx, 0, 6)
-    R.ImGui_SetNextItemWidth(ctx, 100)
-    local tch, tv = R.ImGui_InputTextWithHint(ctx, "##to", "YYYY-MM-DD", st.to)
-    if tch then st.to, st.dirty = tv, true end
+  -- the scope (31 Dec 2026): where the curves come from and how recent they are, always visible; then the sort
+  local function scopeButton(label, on, id)
+    if on then R.ImGui_PushStyleColor(ctx, R.ImGui_Col_Button(), C.scopeOn) end
+    local clicked = R.ImGui_SmallButton(ctx, label .. id)
+    if on then R.ImGui_PopStyleColor(ctx) end
+    return clicked
   end
-  R.ImGui_SameLine(ctx, 0, 12)
-  R.ImGui_SetNextItemWidth(ctx, 120)
+  for i, label in ipairs(WHERE) do
+    if i > 1 then R.ImGui_SameLine(ctx, 0, 2) end
+    if scopeButton(label, st.where == i - 1, "##where" .. i) then st.where, st.dirty = i - 1, true end
+  end
+  R.ImGui_SameLine(ctx, 0, 14)
+  for i, label in ipairs(WHEN) do
+    if i > 1 then R.ImGui_SameLine(ctx, 0, 2) end
+    if scopeButton(label, st.dateMode == WHEN_MODE[i], "##when" .. i) then st.dateMode, st.dirty = WHEN_MODE[i], true end
+  end
+  R.ImGui_SameLine(ctx, 0, 14)
+  R.ImGui_SetNextItemWidth(ctx, 110)
   local sch, sv = R.ImGui_Combo(ctx, "##sort", st.sort, SORT_ITEMS)
   if sch then st.sort, st.dirty = sv, true end
+  local countText = string.format("%d of %d", #st.list, st.total)
   R.ImGui_SameLine(ctx, 0, 12)
-  R.ImGui_TextColored(ctx, C.dim, string.format("%d of %d", #st.list, st.total))
+  if R.ImGui_GetContentRegionAvail(ctx) < R.ImGui_CalcTextSize(ctx, countText) + 150 then R.ImGui_NewLine(ctx) end   -- a narrow picker: the counts on a line of their own
+  R.ImGui_TextColored(ctx, C.dim, countText)
   if (st.nUsed or 0) > 0 then
     R.ImGui_SameLine(ctx, 0, 8)
     R.ImGui_TextColored(ctx, C.used, string.format("%d used in this project", st.nUsed))
   end
-  if st.query ~= "" or st.dateMode ~= 0 then
+  if st.query ~= "" or st.dateMode ~= 0 or st.where ~= 0 then
     R.ImGui_SameLine(ctx, 0, 12)
-    if R.ImGui_SmallButton(ctx, "Clear##clr") then st.query, st.dateMode, st.dirty = "", 0, true end
+    if R.ImGui_SmallButton(ctx, "Clear##clr") then st.query, st.dateMode, st.where, st.dirty = "", 0, 0, true end
   end
 
   chipsRow(ctx, st)

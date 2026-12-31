@@ -8,7 +8,9 @@
 --   ReaCat.send{ kind="curve", source=, name=, points=, beats=, range=, unit=, tags=, note= } -> id | nil, message
 --   ReaCat.send{ kind="rule",  source=, name=, text=, rulekind= }                              -> id | nil, message
 --   ReaCat.list(filter) / get(id) / newest(source, name) / stamp() / tags() / query(text)
---   ReaCat.update(id, {tags=, addtags=, removetags=, note=, fav=}) / delete(id) / undelete(id)
+--   ReaCat.update(id, {tags=, addtags=, addown=, removetags=, note=, fav=}) / delete(id) / undelete(id)
+--   Own tags (31 Dec 2026): tags the user chose himself (`own=` in the file, a part of `tags=`; send{own=}, update{addown=});
+--   ReaCat.isOwn(entry, tag), ReaCat.ownTags(). An older copy of this file keeps the `own=` line untouched (unknown keys are kept).
 -- ============================================================
 
 local M = {}
@@ -20,7 +22,7 @@ M.DEFAULT_CLEANUP = 2000
 
 local SECTION = "ReaCat"
 local KNOWN = { kind = true, source = true, name = true, saved = true, sent = true, beats = true, range = true,
-                unit = true, tags = true, note = true, fav = true, rulekind = true, hash = true, seq = true, project = true, npoints = true, projectid = true }
+                unit = true, tags = true, own = true, note = true, fav = true, rulekind = true, hash = true, seq = true, project = true, npoints = true, projectid = true }
 
 local dirOverride
 function M.setDir(path) dirOverride = path end     -- tests, or a user who wants the catalogue elsewhere
@@ -98,6 +100,22 @@ local function removeTag(list, tag)
   local low = tostring(tag):lower()
   for i = #list, 1, -1 do if list[i]:lower() == low then table.remove(list, i) end end
 end
+
+local function hasTag(list, tag)
+  local low = tostring(tag):lower()
+  for _, t in ipairs(list or {}) do if t:lower() == low then return true end end
+  return false
+end
+
+-- the own tags that are still tags of the entry (a tag removed by an older copy of this file stops being own), in the spelling of tags=
+local function ownOf(e)
+  local out = {}
+  for _, t in ipairs(e.tags or {}) do if hasTag(e.own, t) then out[#out + 1] = t end end
+  return out
+end
+
+-- Own tags (31 Dec 2026, his design): the words he chose himself, kept apart from the tags the tools give automatically.
+function M.isOwn(e, tag) return hasTag(e and e.own, tag) and hasTag(e and e.tags, tag) end
 
 -- ---------------------------------------------------------------- points
 
@@ -181,6 +199,8 @@ local function serialize(e)
   if e.range then L[#L + 1] = string.format("range=%.10g,%.10g", e.range[1], e.range[2]) end
   if e.unit and e.unit ~= "" then L[#L + 1] = "unit=" .. oneLine(e.unit) end
   if e.tags and #e.tags > 0 then L[#L + 1] = "tags=" .. table.concat(e.tags, ",") end
+  local own = ownOf(e)
+  if #own > 0 then L[#L + 1] = "own=" .. table.concat(own, ",") end
   if e.note and e.note ~= "" then L[#L + 1] = "note=" .. escape(e.note) end
   if e.fav then L[#L + 1] = "fav=1" end
   if e.rulekind and e.rulekind ~= "" then L[#L + 1] = "rulekind=" .. e.rulekind end
@@ -227,6 +247,8 @@ local function parse(text, headerOnly)
   end
   e.unit = raw.unit
   e.tags = splitTags(raw.tags)
+  e.own = splitTags(raw.own)
+  e.own = ownOf(e)
   e.note = raw.note and unescape(raw.note) or nil
   e.fav = (raw.fav == "1")
   e.rulekind = raw.rulekind
@@ -432,7 +454,7 @@ function M.newest(source, name)
 end
 
 function M.tags()
-  local count, spelling, isProject = {}, {}, {}
+  local count, spelling, isProject, isOwn = {}, {}, {}, {}
   for _, e in ipairs(M.list()) do
     if e.project and e.project ~= "" then       -- the project name counts as a tag (a fixed one)
       local pk = e.project:lower()
@@ -445,11 +467,27 @@ function M.tags()
       count[k] = (count[k] or 0) + 1
       spelling[k] = spelling[k] or t
     end
+    for _, t in ipairs(e.own or {}) do isOwn[t:lower()] = true end
   end
   local out = {}
-  for k, c in pairs(count) do out[#out + 1] = { tag = spelling[k], count = c, project = isProject[k] or nil } end
+  for k, c in pairs(count) do out[#out + 1] = { tag = spelling[k], count = c, project = isProject[k] or nil, own = (isOwn[k] and not isProject[k]) or nil } end
   table.sort(out, function(a, b) if a.count ~= b.count then return a.count > b.count end return a.tag:lower() < b.tag:lower() end)
   return out
+end
+
+-- The own tags of the whole catalogue, the most used first: { {tag=, count=}, ... }
+function M.ownTags()
+  local out = {}
+  for _, t in ipairs(M.tags()) do if t.own then out[#out + 1] = { tag = t.tag, count = t.count } end end
+  return out
+end
+
+-- The id of the open project as far as it already has one (unlike projectId(), never makes one: a look must not change the project)
+function M.currentProjectId()
+  if not reaper.GetProjExtState then return nil end
+  local _, id = reaper.GetProjExtState(0, "ReaCat", "projectid")
+  if type(id) == "string" and id ~= "" then return id end
+  return nil
 end
 
 -- ---------------------------------------------------------------- sending
@@ -515,6 +553,10 @@ function M.send(t)
   local given = t.tags
   if type(given) == "string" then given = splitTags(given) end
   for _, g in ipairs(given or {}) do addTag(e.tags, g) end
+  local own = t.own
+  if type(own) == "string" then own = splitTags(own) end
+  e.own = {}
+  for _, g in ipairs(own or {}) do addTag(e.tags, g) addTag(e.own, g) end
   e.note = t.note and tostring(t.note) or nil
   e.hash = fnv1a(kind .. "\n" .. body)
   e.project = (t.project and oneLine(t.project) ~= "") and oneLine(t.project) or M.projectName()
@@ -526,7 +568,16 @@ function M.send(t)
 
   for _, h in ipairs(M.list()) do                      -- the same thing again: only "sent" moves
     if h.hash == e.hash and h.source == source and h.name == name and h.kind == kind then
-      return M.touch(h.id)
+      local id, terr = M.touch(h.id)
+      if id and (#e.own > 0 or (e.note and e.note ~= "")) then        -- filed again with a tag or a note: they join the entry that is there
+        local note = nil                                                 -- a new note is added after the old one, never over it
+        if e.note and e.note ~= "" then
+          local old = h.note or ""
+          if old == "" then note = e.note elseif not old:find(e.note, 1, true) then note = old .. "; " .. e.note end
+        end
+        M.update(id, { addown = e.own, note = note })
+      end
+      return id, terr
     end
   end
 
@@ -553,7 +604,11 @@ function M.update(id, ch)
     for _, t in ipairs(src) do addTag(e.tags, t) end
   end
   for _, t in ipairs(ch.addtags or {}) do addTag(e.tags, t) end
-  for _, t in ipairs(ch.removetags or {}) do removeTag(e.tags, t) end
+  local addown = ch.addown
+  if type(addown) == "string" then addown = splitTags(addown) end
+  e.own = e.own or {}
+  for _, t in ipairs(addown or {}) do addTag(e.tags, t) addTag(e.own, t) end
+  for _, t in ipairs(ch.removetags or {}) do removeTag(e.tags, t) removeTag(e.own, t) end
   if ch.note ~= nil then e.note = tostring(ch.note) end
   if ch.fav ~= nil then e.fav = ch.fav and true or false end
   local ok, werr = writeFile(pathOf(id), serialize(e))
@@ -1075,7 +1130,8 @@ local function evalNode(n, h, used)
   elseif f == "name" then return has(h.name or "", text)
   elseif f == "note" then return has(h.note or "", text)
   end
-  return has(h.name or "", text) or has(h.source or "", text) or has(table.concat(h.tags or {}, ","), text) or has(h.note or "", text) or has(h.project or "", text)
+  -- a plain word: name, source, tags and project, never the note (31 Dec 2026, his rule: a note is for reading, the word to find it by is a tag; note: still searches notes)
+  return has(h.name or "", text) or has(h.source or "", text) or has(table.concat(h.tags or {}, ","), text) or has(h.project or "", text)
 end
 
 -- Returns match(header) -> boolean, or nil and the problem (the caller shows it and leaves the list unfiltered).

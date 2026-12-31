@@ -73,13 +73,24 @@ check("the problem goes away", st.qerr == nil)
 st.dateMode, st.dirty = 1, true            -- today
 P._refresh(st, {})
 check("date: today finds all of today's", #st.list == 5)
-st.dateMode, st.from, st.to, st.dirty = 4, "2999-01-01", "", true
+st.dateMode, st.dirty = 2, true            -- this week (the last 7 days)
 P._refresh(st, {})
-check("date: a range in the future finds nothing", #st.list == 0)
-st.from, st.to, st.dirty = "garbage", "", true
-P._refresh(st, {})
-check("date: an invalid range date is ignored", #st.list == 5)
+check("date: this week finds all of today's", #st.list == 5)
 st.dateMode, st.dirty = 0, true
+-- where (31 Dec 2026): Made here = the id of this project; Used here = the red border
+st.where, st.dirty = 1, true
+P._refresh(st, {})
+check("where: made here finds the curves sent in this project", #st.list == 5, #st.list)
+ext["proj/ReaCat/projectid"] = "another-project"
+st.dirty = true
+P._refresh(st, {})
+check("where: in another project, made here finds nothing", #st.list == 0, #st.list)
+st.where, st.dirty = 2, true
+P._refresh(st, {})
+check("where: used here with nothing used finds nothing", #st.list == 0)
+st.where, st.dirty = 0, true
+P._refresh(st, {})
+check("where: all projects finds all", #st.list == 5)
 
 st.sort, st.dirty = 1, true
 P._refresh(st, {})
