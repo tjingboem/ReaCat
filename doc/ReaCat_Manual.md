@@ -75,6 +75,8 @@ The catalogue is a folder, **Data/ReaCat** inside REAPER's resource folder (Opti
 
 ## The window
 
+![The ReaCat window: the search box, the date and sort lists, the tags in two lines, the pictures, and a selected curve with its information and Send buttons.](images/window.png)
+
 ### The parts of the window
 
 | Part | What it does |
